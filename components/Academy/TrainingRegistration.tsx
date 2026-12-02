@@ -306,7 +306,7 @@ const TrainingRegistration: React.FC<Props> = ({ course, session, member, onClos
         <h2 className="text-2xl font-semibold text-zinc-900 tracking-tight leading-tight">{course.title}</h2>
         {!session && course.delivery === 'self-paced' && (
           <p className="text-[14px] text-zinc-600 leading-relaxed">
-            This training is self-paced. There is nothing to schedule — register and you can start right away.
+            This training is self-paced. There is nothing to schedule. Register and you can start right away.
           </p>
         )}
         {!session && course.delivery !== 'self-paced' && (
