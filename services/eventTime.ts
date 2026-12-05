@@ -85,7 +85,16 @@ const write = (t: { h24: number; m: number }): string => {
  * other, which is how "10 AM - 12 PM" and "8:00 - 1:00 PM" are both meant to be read.
  */
 export const formatEventTime = (raw?: string | null): string | null => {
-  const text = String(raw ?? '').trim();
+  // Two things people legitimately type that are not a mangled time. An en or em dash is
+  // a range, but it is not ASCII, so the guard below used to refuse "1:00 PM–2:00 PM" as
+  // though it were Arabic-Indic digits. And a trailing Pacific zone ("1:00 PM PT") is
+  // true and useful, but not part of the clock reading, so it is set aside rather than
+  // making the whole time unreadable. Both are handled before the guard, which is left
+  // exactly as strict as it was for everything else.
+  const text = String(raw ?? '')
+    .trim()
+    .replace(/[–—]/g, '-')
+    .replace(/\s+(?:PT|PST|PDT)\.?$/i, '');
   if (!text) return null;
   if (PLACEHOLDER.test(text)) return text.toUpperCase() === text ? text : text;
   if (NON_ASCII.test(text)) return null;

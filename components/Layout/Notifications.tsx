@@ -6,7 +6,7 @@ import {
 import { PATHWAYS } from '../Academy/catalog';
 import { training as trainingApi, events as eventsApi } from '../../services/api';
 import {
-  buildFeed, filterFor, unreadCount, relativeTime, kindLabel, TABS,
+  buildFeed, filterFor, unreadCount, relativeTime, kindLabel, TABS, countLabel,
   type FeedItem, type TabId, type NotificationKind, type LibraryRow, type CourseRow,
   type EventRow,
 } from './notificationFeed';
@@ -223,7 +223,7 @@ const Notifications: React.FC<Props> = ({ onNavigateTab }) => {
         <Bell size={18} />
         {unread > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-[#FF6E40] text-white text-[10px] font-black flex items-center justify-center">
-            {unread > 9 ? '9+' : unread}
+            {countLabel(unread)}
           </span>
         )}
       </button>
@@ -260,7 +260,7 @@ const Notifications: React.FC<Props> = ({ onNavigateTab }) => {
                 >
                   {t.label}
                   {t.id === 'inbox' && n > 0 && (
-                    <span className={`ml-1.5 text-[11px] ${active ? 'text-white/70' : 'text-zinc-400'}`}>{n}</span>
+                    <span className={`ml-1.5 text-[11px] ${active ? 'text-white/70' : 'text-zinc-400'}`}>{countLabel(n)}</span>
                   )}
                 </button>
               );

@@ -174,10 +174,38 @@ export interface EventRow {
   dateDisplay?: string;
   time?: string;
   location?: string;
+  /**
+   * An online event is saved with the free-text location "TBD" and its join link in
+   * the address. The feed used to print `location` and nothing else, so a Zoom event
+   * read "TBD" in the bell, although the same event is correctly online everywhere else.
+   */
+  isVirtual?: boolean;
   description?: string;
   /** HMC's own classification, e.g. "Community Fair". Drives the label on the card. */
   program?: string;
 }
+
+/** Where an event is, as a member should read it. Empty when nobody has said. */
+export const eventPlace = (ev: Pick<EventRow, 'isVirtual' | 'location'>): string => {
+  if (ev.isVirtual) return 'Online';
+  const place = String(ev.location || '').trim();
+  return /^(tbd|tba|to be (announced|determined))$/i.test(place) ? '' : place;
+};
+
+/**
+ * How many event notices the bell carries. The Events tab holds the whole calendar; the
+ * bell is for what is next. Without a limit every date of every event was its own unread
+ * notice, and adding a recurring program, or a month of them, filled the inbox with
+ * hundreds of items nobody could act on.
+ */
+export const MAX_EVENT_NOTICES = 8;
+
+/** One title is one program, whichever date it is on. Case, spacing and "(Copy)" do not count. */
+const seriesKey = (title: string) =>
+  title.toLowerCase().replace(/\(copy\)\s*$/i, '').replace(/\s+/g, ' ').trim();
+
+/** A number small enough to read at a glance. The bell and the Inbox tab use the same one. */
+export const countLabel = (n: number): string => (n > 99 ? '99+' : String(n));
 
 const LIBRARY_KIND: Record<string, NotificationKind> = {
   webinar: 'webinar', cohort: 'cohort', training: 'training', workshop: 'workshop',
@@ -284,17 +312,36 @@ export const buildFeed = (input: {
   const identity = (title: string, date?: string) =>
     `${title.trim().toLowerCase()}|${(date || '').slice(0, 10)}`;
 
+  // Soonest first, so what the bell keeps is what is next. An undated event sorts last.
+  const upcoming = (input.events || [])
+    .filter((ev) => { const key = (ev.date || '').slice(0, 10); return !(key && key < todayKey); })
+    .map((ev, order) => ({ ev, order }))
+    .sort((a, b) => (a.ev.date || '9999').slice(0, 10).localeCompare((b.ev.date || '9999').slice(0, 10)) || a.order - b.order)
+    .map(({ ev }) => ev);
+
+  // Every upcoming event is still recorded as announced, shown or not, because that set is
+  // what stops the library announcing the same event a second time.
   const announced = new Set<string>();
-  for (const ev of input.events || []) {
-    const key = (ev.date || '').slice(0, 10);
-    if (key && key < todayKey) continue;
-    announced.add(identity(ev.title, ev.date));
+  for (const ev of upcoming) announced.add(identity(ev.title, ev.date));
+
+  // One notice per program, for its next date, and no more than the limit.
+  const seenPrograms = new Set<string>();
+  const noticed: EventRow[] = [];
+  for (const ev of upcoming) {
+    const program = seriesKey(ev.title);
+    if (seenPrograms.has(program)) continue;
+    seenPrograms.add(program);
+    noticed.push(ev);
+    if (noticed.length >= MAX_EVENT_NOTICES) break;
+  }
+
+  for (const ev of noticed) {
     items.push({
       id: `event:${ev.id}`,
       kind: eventKind(ev.program, ev.title),
       group: 'event',
       title: ev.title,
-      detail: [formatEventTime(ev.time), ev.location].filter(Boolean).join(' at ') || ev.description?.slice(0, 140),
+      detail: [formatEventTime(ev.time), eventPlace(ev)].filter(Boolean).join(' at ') || ev.description?.slice(0, 140),
       date: ev.date || null,
       action: { label: 'See the event', tab: 'events' },
       weight: 4,

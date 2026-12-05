@@ -50,6 +50,18 @@ eq(formatEventTime('TBA'), 'TBA', 'TBA is kept');
 eq(formatEventTime('9:00'), null, 'an ambiguous single time is refused rather than guessed');
 eq(formatEventTime('9:00 - 11:00'), null, 'an ambiguous range is refused rather than guessed');
 
+// Real strings that were in the calendar. An en dash is a range, not another script, and
+// a trailing Pacific zone is true but is not part of the clock reading.
+eq(formatEventTime('1:00 PM–2:00 PM'), '1:00 PM - 2:00 PM', 'an en dash range is read');
+eq(formatEventTime('7:00 PM–8:00 PM PT'), '7:00 PM - 8:00 PM', 'an en dash range with a Pacific zone is read');
+eq(formatEventTime('1:00 PM PT'), '1:00 PM', 'a single time with a Pacific zone is read');
+eq(formatEventTime('1:00 PM PST'), '1:00 PM', 'PST is set aside the same way');
+eq(formatEventTime('9:00 AM - 5:30 PM'), '9:00 AM - 5:30 PM', 'a plain range is unchanged');
+eq(formatEventTime('1:00 PM — 2:00 PM'), '1:00 PM - 2:00 PM', 'an em dash range is read');
+// The guard stays as strict as it was: a dash does not open the door to other scripts.
+eq(formatEventTime('19.00 DM ٨.00 DM'), null, 'mangled text with another script is still refused');
+eq(formatEventTime('١:00 PM–2:00 PM'), null, 'an Arabic-Indic digit beside an en dash is still refused');
+
 eq(formatEventTime(''), null, 'nothing in, nothing out');
 eq(formatEventTime(null), null, 'a null time is not a time');
 eq(formatEventTime(undefined), null, 'a missing time is not a time');
