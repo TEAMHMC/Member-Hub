@@ -9,7 +9,8 @@
 
 import {
   buildFeed, filterFor, unreadCount, relativeTime, kindLabel, TABS,
-  type LibraryRow, type CourseRow,
+  eventPlace, countLabel, MAX_EVENT_NOTICES,
+  type LibraryRow, type CourseRow, type EventRow,
 } from '../components/Layout/notificationFeed';
 import { PATHWAYS } from '../components/Academy/catalog';
 
@@ -178,6 +179,67 @@ console.log('Open cohorts');
   const cohortIdx = mixed.findIndex((i) => i.kind === 'cohort');
   const courseIdx = mixed.findIndex((i) => i.kind === 'course');
   ok(cohortIdx < courseIdx, 'an opening outranks a new course');
+}
+
+// ---------------------------------------------------------------------------------------
+// Event notices. Adding a month of recurring programs put 73 events into one inbox, each
+// date its own unread notice, and an online event read "TBD" because the feed printed the
+// free-text location field and ignored that the event is online.
+// ---------------------------------------------------------------------------------------
+const EV_NOW = new Date('2026-12-05T18:00:00Z');
+const ev = (id: string, title: string, date: string, over: Partial<EventRow> = {}): EventRow =>
+  ({ id, title, date, time: '1:00 PM - 2:00 PM', location: 'Los Angeles', ...over });
+const evFeed = (events: EventRow[]) =>
+  buildFeed({ courses: [], knownCourseIds: [], sessions: [], library: [], events, now: EV_NOW });
+const evItems = (events: EventRow[]) => evFeed(events).filter((i) => i.group === 'event');
+
+console.log('An online event says it is online');
+{
+  ok(eventPlace({ isVirtual: true, location: 'TBD' }) === 'Online', 'online wins over a location of TBD');
+  ok(eventPlace({ isVirtual: false, location: 'Los Angeles' }) === 'Los Angeles', 'an in-person event keeps its place');
+  ok(eventPlace({ location: 'TBD' }) === '', 'TBD is not a place, so nothing is printed');
+  ok(eventPlace({ location: 'tba' }) === '', 'TBA in any case is not a place');
+  ok(eventPlace({ location: '' }) === '', 'no location is no place');
+  const [item] = evItems([ev('a', 'HMC Volunteer Info Session + All-Hands', '2026-12-13', { isVirtual: true, location: 'TBD' })]);
+  ok(item.detail === '1:00 PM - 2:00 PM at Online', 'the all-hands reads as online, not TBD', String(item.detail));
+  const [bare] = evItems([ev('b', 'Some Event', '2026-12-14', { time: '', location: 'TBD' })]);
+  ok(!/TBD/.test(String(bare.detail)), 'a TBD location never reaches the notice', String(bare.detail));
+}
+
+console.log('A recurring program is one notice, for its next date');
+{
+  const series = [
+    ev('s3', 'Aztec Dance at the MLK Healing Center', '2026-12-17'),
+    ev('s1', 'Aztec Dance at the MLK Healing Center', '2026-12-07'),
+    ev('s2', 'aztec dance at the MLK Healing Center ', '2026-12-10'),
+    ev('x1', 'Something Else', '2026-12-09'),
+  ];
+  const items = evItems(series);
+  ok(items.length === 2, 'four events from two programs make two notices', String(items.length));
+  const aztec = items.find((i) => /aztec/i.test(i.title))!;
+  ok(aztec.id === 'event:s1', 'the notice is for the soonest date, whatever order they arrived in', aztec.id);
+  ok(evItems([ev('c1', 'Same Title', '2026-12-08'), ev('c2', 'Same Title (Copy)', '2026-12-15')]).length === 1,
+    '(Copy) from the duplicate button does not make a different program');
+}
+
+console.log('The bell is for what is next, not the whole calendar');
+{
+  const many = Array.from({ length: 40 }, (_, n) =>
+    ev(`m${n}`, `Program ${n}`, `2026-12-${String(6 + (n % 20)).padStart(2, '0')}`));
+  const items = evItems(many);
+  ok(items.length === MAX_EVENT_NOTICES, `forty programs keep only the next ${MAX_EVENT_NOTICES}`, String(items.length));
+  const dates = items.map((i) => i.date as string);
+  ok(dates.every((d, n) => n === 0 || dates[n - 1] <= d), 'and they are the soonest ones, in date order', dates.join(','));
+  const past = evItems([ev('p1', 'Already happened', '2026-12-01'), ev('p2', 'Today', '2026-12-05')]);
+  ok(past.length === 1 && past[0].id === 'event:p2', 'an event that is over is still dropped and today is kept');
+}
+
+console.log('The bell and the Inbox tab agree on the number');
+{
+  ok(countLabel(0) === '0' && countLabel(9) === '9' && countLabel(10) === '10', 'a count under a hundred is shown as it is');
+  ok(countLabel(99) === '99' && countLabel(100) === '99+' && countLabel(169) === '99+', 'a larger one is capped the same way everywhere');
+  const feed = evFeed(Array.from({ length: 73 }, (_, n) => ev(`r${n}`, `Recurring ${n}`, '2026-12-20')));
+  ok(unreadCount(feed, [], []) <= MAX_EVENT_NOTICES, '73 new events add no more than the limit to the unread count', String(unreadCount(feed, [], [])));
 }
 
 console.log(`\n${checks - failures}/${checks} passed${failures ? `, ${failures} FAILED` : ''}\n`);
