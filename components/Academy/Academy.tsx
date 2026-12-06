@@ -11,7 +11,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as route from '../../services/route';
-import { Award, Check, CheckCircle2, ChevronRight, FileText, GraduationCap, ListChecks, Lock, PenLine, Play, Search, ShieldCheck, TrendingUp, X } from 'lucide-react';
+import { Award, Check, CheckCircle2, ChevronRight, ExternalLink, FileText, GraduationCap, ListChecks, Lock, PenLine, Play, Search, ShieldCheck, TrendingUp, X } from 'lucide-react';
 import {
   PATHWAYS,
   PASS_THRESHOLD,
@@ -31,6 +31,7 @@ import { startEngagementClock, minutesSpent, timeRequirementMet, timeProgressLab
 import SurfaceCard, { CardBadge } from '../Layout/SurfaceCard';
 import type { Block, KnowledgeCheck } from './blocks';
 import TrainingRegistration from './TrainingRegistration';
+import { PARTNER_LISTINGS, listedPartnerCourses, type PartnerListing } from './partnerListings';
 import { training as trainingApi, chw as trainingApi_chw, curriculumApi, academyRecord, type ScheduledSession } from '../../services/api';
 import { baselineRequired, baselineOffered, lessonsStarted, toServerRecord, mergeServerRecord, syncFingerprint } from './outcomesSync';
 import { reviewedProse, preservedBlocks, extraSections, mergedCourse, type OverrideMap } from './overrides';
@@ -66,6 +67,8 @@ interface AcademyProps {
    * state of our internal work instead of the material.
    */
   curriculumStaff?: boolean;
+  /** Partner-run courses to list. Defaults to the reviewed list in partnerListings.ts. */
+  partnerListings?: PartnerListing[];
 }
 
 type View =
@@ -560,7 +563,7 @@ const BlockView: React.FC<{
   }
 };
 
-const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, onSignal, initialView = 'catalog', member = null, guest = false, onRequireSignIn, curriculumStaff = false }) => {
+const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, onSignal, initialView = 'catalog', member = null, guest = false, onRequireSignIn, curriculumStaff = false, partnerListings = PARTNER_LISTINGS }) => {
   const [state, setState] = useState<LearnerState>(() => loadState(userId));
   /**
    * Where in the Academy the member is, and the address that says so.
@@ -1119,6 +1122,43 @@ const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, on
             })}
           </div>
         </section>
+
+        {/* Courses a partner runs on its own platform. Shown only for listings HMC has
+            reviewed, and only when there is at least one, so the page is unchanged until a
+            partner is listed. These are signposts: the partner registers learners and keeps
+            the record, and nothing here counts toward an HMC pathway. */}
+        {listedPartnerCourses(partnerListings).length > 0 && (
+          <section className="space-y-6" aria-labelledby="partner-courses-heading">
+            <div className="min-w-0">
+              <h2 id="partner-courses-heading" className="text-2xl font-semibold tracking-tight text-zinc-900">From our partners</h2>
+              <p className="text-sm text-zinc-600 mt-1 max-w-2xl">
+                Courses run by organizations HMC works with. Each partner teaches its own course,
+                registers learners, and keeps the completion record. These do not count toward an HMC pathway.
+              </p>
+            </div>
+            <ul className="grid grid-cols-1 md:grid-cols-2 gap-5 list-none p-0 m-0">
+              {listedPartnerCourses(partnerListings).map((l) => (
+                <li key={l.id} className="bg-white rounded-2xl border border-zinc-200 p-6 flex flex-col gap-3">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500">Offered by {l.partner}</p>
+                  <h3 className="text-[19px] font-semibold leading-tight tracking-tight text-zinc-900 text-balance">{l.title}</h3>
+                  <p className="text-[13.5px] leading-relaxed text-zinc-700 flex-1">{l.summary}</p>
+                  {(l.audience || l.format) && (
+                    <p className="text-[12px] text-zinc-500">{[l.audience, l.format].filter(Boolean).join(' · ')}</p>
+                  )}
+                  <a
+                    href={l.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hmc-btn hmc-btn-secondary justify-center"
+                    aria-label={`Open ${l.title} on ${l.partner}'s site, opens in a new tab`}
+                  >
+                    Go to {l.partner} <ExternalLink size={14} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* A link, not two paragraphs of policy parked on the page.
             This was a full-width panel of retention and record-keeping prose sitting under
