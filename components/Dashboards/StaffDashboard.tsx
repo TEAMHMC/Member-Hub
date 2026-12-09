@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   SlidersHorizontal, LifeBuoy, Megaphone, Users, ShieldCheck,
-  Check, X, Search, Trash2, AlertTriangle, ExternalLink, FileText, Plus, Pencil, BarChart3,
+  Check, X, Search, Trash2, AlertTriangle, ExternalLink, FileText, Plus, Pencil, BarChart3, CreditCard,
 } from 'lucide-react';
 import type { StaffStanding } from '../../types';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../../services/api';
 import CurriculumReview from './CurriculumReview';
 import AcademyOutcomes from './AcademyOutcomes';
+import AcademyPayments from './AcademyPayments';
 import { StructureEditor, TestsEditor } from './StructureEditor';
 import { diffStructure, tidy, type CourseStructure, type FullStructure, type PathwayTests } from '../Academy/courseStructure';
 import { editorStart } from '../Academy/editorStart';
@@ -43,7 +44,7 @@ import { PATHWAYS } from '../Academy/catalog';
  * admin additionally sees who holds Hub access.
  */
 
-type Tab = 'author' | 'academy' | 'curriculum' | 'content' | 'support' | 'staffAdmin' | 'outcomes';
+type Tab = 'author' | 'academy' | 'curriculum' | 'content' | 'support' | 'staffAdmin' | 'outcomes' | 'payments';
 
 const ACADEMY_STATES: { value: string; label: string; help: string }[] = [
   { value: 'open', label: 'Open', help: 'Members can see it and enroll now.' },
@@ -61,6 +62,8 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode; /** The capability 
   { id: 'staffAdmin', label: 'Hub access', icon: <Users size={16} /> },
   // Individual learner scores, so it needs the same capability as Hub access.
   { id: 'outcomes', label: 'Outcomes', icon: <BarChart3 size={16} />, cap: 'staffAdmin' },
+  // Who has paid for which course. Records a payment that happened elsewhere; takes none.
+  { id: 'payments', label: 'Payments', icon: <CreditCard size={16} />, cap: 'staffAdmin' },
 ];
 
 const DRAFT_STATUS_LABEL: Record<HubDraftStatus, string> = {
@@ -145,6 +148,7 @@ const StaffDashboard: React.FC<Props> = ({ staff, selfEmail, onExit }) => {
       {tab === 'curriculum' && <CurriculumHome canApprove={staff.capabilities.includes('approve')} />}
       {tab === 'staffAdmin' && <AccessPanel selfEmail={selfEmail} />}
       {tab === 'outcomes' && <AcademyOutcomes />}
+      {tab === 'payments' && <AcademyPayments />}
     </div>
   );
 };

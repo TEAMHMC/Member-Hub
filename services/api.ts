@@ -423,6 +423,19 @@ export interface AcademyOutcomes {
   note: string;
 }
 
+export interface AcademyPaymentRow {
+  email: string;
+  courseId: string;
+  amountUsd: number;
+  method: 'paypal' | 'check' | 'cash' | 'invoice' | 'waived';
+  reference: string;
+  recordedBy: string;
+  recordedAt: string;
+  reversedAt?: string;
+  reversedBy?: string;
+  reversalReason?: string;
+}
+
 export const staffApi = {
   overview: () => req<HubStaffOverview>('/api/hub/staff/overview'),
 
@@ -512,6 +525,13 @@ export const staffApi = {
       `/api/hub/staff/academy-visibility/${encodeURIComponent(pathwayId)}`,
       { method: 'PUT', body: JSON.stringify({ state, cohortLabel: cohortLabel || '' }) }
     ),
+  // ── Paid courses ───────────────────────────────────────────────────────
+  payments: (email?: string) =>
+    req<{ rows: AcademyPaymentRow[] }>(`/api/hub/staff/academy-payments${email ? `?email=${encodeURIComponent(email)}` : ''}`),
+  recordPayment: (input: { email: string; courseId: string; method: string; amountUsd: number; reference: string }) =>
+    req<{ success: boolean }>('/api/hub/staff/academy-payments', { method: 'POST', body: JSON.stringify(input) }),
+  reversePayment: (input: { email: string; courseId: string; reason: string }) =>
+    req<{ success: boolean }>('/api/hub/staff/academy-payments', { method: 'DELETE', body: JSON.stringify(input) }),
   lookupMember: (email: string) =>
     req<MemberLookup>(`/api/hub/staff/member-lookup?email=${encodeURIComponent(email)}`),
   postAnnouncement: (title: string, content: string, category: string) =>
@@ -574,6 +594,11 @@ export const academyRecord = {
       method: 'PUT',
       body: JSON.stringify({ record, name }),
     }),
+};
+
+/** Courses this learner has paid for. Written only by HMC staff; a learner can read it. */
+export const academyPayments = {
+  mine: () => req<{ paid: string[] }>('/api/client/academy/payments'),
 };
 
 export const credits = {
