@@ -7,6 +7,7 @@ import { context as ctxApi, client as clientApi, referrals as referralsApi, sunn
 import HealthCredits from './HealthCredits';
 import YourProgress from './YourProgress';
 import YourResults from './YourResults';
+import EventsVideoCard from './EventsVideoCard';
 import TodaysVisit from './TodaysVisit';
 import VolunteerPage from '../Pages/VolunteerPage';
 import OrganizationsPage from '../Pages/OrganizationsPage';
@@ -943,6 +944,7 @@ const ClientDashboard: React.FC<ClientDashboardProps> = ({ user, initialTab = 'd
                 </div>
               ) : (
                 <div className="space-y-3 max-w-3xl mx-auto">
+                  <EventsVideoCard />
                   {liveEvents.map((ev: HmcEvent) => (
                     <a
                       key={ev.id}
