@@ -7,6 +7,7 @@ import { context as ctxApi, client as clientApi, referrals as referralsApi, sunn
 import HealthCredits from './HealthCredits';
 import YourProgress from './YourProgress';
 import YourResults from './YourResults';
+import EventsVideoCard from './EventsVideoCard';
 import TodaysVisit from './TodaysVisit';
 import VolunteerPage from '../Pages/VolunteerPage';
 import OrganizationsPage from '../Pages/OrganizationsPage';
@@ -895,6 +896,8 @@ const ClientDashboard: React.FC<ClientDashboardProps> = ({ user, initialTab = 'd
          <h2 className="text-4xl font-semibold tracking-tight text-zinc-900">Nearby Events</h2>
          <p className="text-zinc-500 text-lg">Find health screenings, wellness fairs, and community meetups.</p>
       </div>
+
+      <EventsVideoCard />
 
       <div className="flex flex-col md:flex-row items-center gap-6">
          <form onSubmit={handleMapSearch} className="flex-1 w-full relative group">
