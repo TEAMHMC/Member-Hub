@@ -11,7 +11,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as route from '../../services/route';
-import { Award, Check, CheckCircle2, ChevronRight, FileText, GraduationCap, ListChecks, Lock, PenLine, Play, Search, ShieldCheck, TrendingUp, X } from 'lucide-react';
+import { Award, Check, CheckCircle2, ChevronRight, ExternalLink, FileText, GraduationCap, ListChecks, Lock, PenLine, Play, Search, ShieldCheck, TrendingUp, X } from 'lucide-react';
 import {
   PATHWAYS,
   PASS_THRESHOLD,
@@ -31,7 +31,9 @@ import { startEngagementClock, minutesSpent, timeRequirementMet, timeProgressLab
 import SurfaceCard, { CardBadge } from '../Layout/SurfaceCard';
 import type { Block, KnowledgeCheck } from './blocks';
 import TrainingRegistration from './TrainingRegistration';
-import { training as trainingApi, chw as trainingApi_chw, curriculumApi, academyRecord, type ScheduledSession } from '../../services/api';
+import { PARTNER_LISTINGS, listedPartnerCourses, type PartnerListing } from './partnerListings';
+import { training as trainingApi, chw as trainingApi_chw, curriculumApi, academyRecord, academyPayments, type ScheduledSession } from '../../services/api';
+import { courseOpen } from './payments';
 import { baselineRequired, baselineOffered, lessonsStarted, toServerRecord, mergeServerRecord, syncFingerprint } from './outcomesSync';
 import { reviewedProse, preservedBlocks, extraSections, mergedCourse, type OverrideMap } from './overrides';
 import { applyStructureOverrides } from './courseStructure';
@@ -66,6 +68,8 @@ interface AcademyProps {
    * state of our internal work instead of the material.
    */
   curriculumStaff?: boolean;
+  /** Partner-run courses to list. Defaults to the reviewed list in partnerListings.ts. */
+  partnerListings?: PartnerListing[];
 }
 
 type View =
@@ -560,7 +564,7 @@ const BlockView: React.FC<{
   }
 };
 
-const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, onSignal, initialView = 'catalog', member = null, guest = false, onRequireSignIn, curriculumStaff = false }) => {
+const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, onSignal, initialView = 'catalog', member = null, guest = false, onRequireSignIn, curriculumStaff = false, partnerListings = PARTNER_LISTINGS }) => {
   const [state, setState] = useState<LearnerState>(() => loadState(userId));
   /**
    * Where in the Academy the member is, and the address that says so.
@@ -796,6 +800,23 @@ const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, on
     }, 500);
     return () => clearTimeout(timer);
   }, [guest, recordLoaded, state, memberName]);
+
+  // Courses this learner has paid for, from the ledger HMC staff keep. Only courses with a
+  // price are ever checked against it, so for every course today it changes nothing. If the
+  // read fails the paid list stays empty and a priced course stays closed, which is the safe
+  // way to be wrong: staff can open it, and the learner can try again.
+  const [paid, setPaid] = useState<string[]>([]);
+  const [paidChecking, setPaidChecking] = useState(false);
+  const refreshPaid = () => {
+    if (guest) return Promise.resolve();
+    setPaidChecking(true);
+    return academyPayments.mine()
+      .then((r) => setPaid(Array.isArray(r.paid) ? r.paid : []))
+      .catch(() => { /* stays closed until it can be read */ })
+      .finally(() => setPaidChecking(false));
+  };
+  useEffect(() => { void refreshPaid(); }, [guest, userId]);
+  const seatOpen = (c: Course) => courseOpen(c, paid, curriculumStaff);
 
   // Write course completions through to the portal. localStorage stays as the fast local
   // cache, but the server holds the record a certificate and an audit rest on — clearing
@@ -1119,6 +1140,43 @@ const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, on
             })}
           </div>
         </section>
+
+        {/* Courses a partner runs on its own platform. Shown only for listings HMC has
+            reviewed, and only when there is at least one, so the page is unchanged until a
+            partner is listed. These are signposts: the partner registers learners and keeps
+            the record, and nothing here counts toward an HMC pathway. */}
+        {listedPartnerCourses(partnerListings).length > 0 && (
+          <section className="space-y-6" aria-labelledby="partner-courses-heading">
+            <div className="min-w-0">
+              <h2 id="partner-courses-heading" className="text-2xl font-semibold tracking-tight text-zinc-900">From our partners</h2>
+              <p className="text-sm text-zinc-600 mt-1 max-w-2xl">
+                Courses run by organizations HMC works with. Each partner teaches its own course,
+                registers learners, and keeps the completion record. These do not count toward an HMC pathway.
+              </p>
+            </div>
+            <ul className="grid grid-cols-1 md:grid-cols-2 gap-5 list-none p-0 m-0">
+              {listedPartnerCourses(partnerListings).map((l) => (
+                <li key={l.id} className="bg-white rounded-2xl border border-zinc-200 p-6 flex flex-col gap-3">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500">Offered by {l.partner}</p>
+                  <h3 className="text-[19px] font-semibold leading-tight tracking-tight text-zinc-900 text-balance">{l.title}</h3>
+                  <p className="text-[13.5px] leading-relaxed text-zinc-700 flex-1">{l.summary}</p>
+                  {(l.audience || l.format) && (
+                    <p className="text-[12px] text-zinc-500">{[l.audience, l.format].filter(Boolean).join(' · ')}</p>
+                  )}
+                  <a
+                    href={l.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hmc-btn hmc-btn-secondary justify-center"
+                    aria-label={`Open ${l.title} on ${l.partner}'s site, opens in a new tab`}
+                  >
+                    Go to {l.partner} <ExternalLink size={14} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* A link, not two paragraphs of policy parked on the page.
             This was a full-width panel of retention and record-keeping prose sitting under
@@ -1782,7 +1840,11 @@ const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, on
             <h1 className="text-4xl font-semibold tracking-tight text-zinc-900 leading-[1.12]">{c.title}</h1>
             <p className="text-lg text-zinc-600 leading-relaxed">{c.promise}</p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              {registered ? (
+              {registered && !seatOpen(c) ? (
+                <Btn onClick={() => document.getElementById('seat-fee')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+                  Open this course
+                </Btn>
+              ) : registered ? (
                 <Btn onClick={() => setView({ name: 'lesson', pathwayId, courseId, index: Math.max(firstUnfinished, 0) })}>
                   {pct === 0 ? 'Start course' : pct === 100 ? 'Review course' : 'Continue course'}
                 </Btn>
@@ -2135,22 +2197,52 @@ const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, on
               );
             })()}
 
+            {registered && c.price && !seatOpen(c) && (
+              <section id="seat-fee" className="rounded-2xl border border-[#233DFF]/25 bg-blue-50/40 p-6 space-y-4" aria-labelledby="seat-fee-heading">
+                <div className="flex items-baseline justify-between gap-4">
+                  <h2 id="seat-fee-heading" className="text-xl font-semibold text-zinc-900">Seat fee</h2>
+                  <p className="text-2xl font-semibold text-zinc-900 tabular-nums">${c.price.amountUsd}</p>
+                </div>
+                {c.price.note && <p className="text-[14px] text-zinc-600 leading-relaxed">{c.price.note}</p>}
+                <p className="text-[14px] text-zinc-600 leading-relaxed">
+                  Pay with PayPal, then HMC staff record your payment and this course opens here. Recording is done
+                  by hand, so it is not instant. If you pay with a different email than the one you signed in with,
+                  call (323) 990-4325 so we can match it.
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <a href={c.price.payUrl} target="_blank" rel="noopener noreferrer" className="hmc-btn hmc-btn-primary justify-center">
+                    Pay with PayPal <ExternalLink size={14} />
+                  </a>
+                  <button
+                    onClick={() => { void refreshPaid(); }}
+                    disabled={paidChecking}
+                    className="hmc-btn hmc-btn-secondary justify-center disabled:opacity-50"
+                  >
+                    {paidChecking ? 'Checking' : 'I have paid, check again'}
+                  </button>
+                </div>
+              </section>
+            )}
+
             <section className="space-y-4">
               <h2 className="text-xl font-semibold text-zinc-900">This course contains the following modules</h2>
               <div className="space-y-3">
                 {c.lessons.map((l, i) => {
                   const done = state.lessons.includes(l.id);
-                  const locked = !registered;
+                  const unpaid = registered && !seatOpen(c);
+                  const locked = !registered || unpaid;
                   return (
                     <button
                       key={l.id}
                       onClick={() => {
                         // Locked rows enroll rather than doing nothing. A row that
-                        // looks clickable and is not reads as broken.
+                        // looks clickable and is not reads as broken. When the seat fee
+                        // is what is missing, the row takes the learner to it instead.
+                        if (unpaid) { document.getElementById('seat-fee')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
                         if (locked) { enrollAndOpen(p); return; }
                         setView({ name: 'lesson', pathwayId, courseId, index: i });
                       }}
-                      aria-label={locked ? `${l.title}. Available once you enroll.` : l.title}
+                      aria-label={unpaid ? `${l.title}. Opens when your seat fee is recorded.` : locked ? `${l.title}. Available once you enroll.` : l.title}
                       title={locked ? 'Available as soon as you enroll. Enrolling is open to everyone.' : undefined}
                       className={`w-full text-left flex items-start gap-5 p-6 rounded-2xl border transition-all ${done ? 'bg-zinc-50/60 border-zinc-100' : locked ? 'bg-zinc-50/40 border-zinc-150 hover:border-[#233DFF]/30' : 'bg-white border-zinc-200 hover:border-[#233DFF]/40 hover:shadow-sm'}`}
                     >
@@ -2161,7 +2253,7 @@ const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, on
                         <span className="block text-[15px] font-semibold text-zinc-900 leading-snug">{l.title}</span>
                         <span className="block text-[13px] text-zinc-500 leading-relaxed">{l.summary}</span>
                         <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 pt-0.5">
-                          {l.minutes} minutes{done ? ' · Complete' : locked ? ' · Available as soon as you enroll' : ''}
+                          {l.minutes} minutes{done ? ' · Complete' : unpaid ? ' · Opens when your seat fee is recorded' : locked ? ' · Available as soon as you enroll' : ''}
                         </span>
                       </span>
                     </button>
@@ -2266,6 +2358,7 @@ const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, on
     const c = p?.courses.find((x) => x.id === courseId);
     const lesson = c?.lessons[index];
     if (!p || !c || !lesson) return renderCatalog();
+    if (!seatOpen(c)) return renderCourse(pathwayId, courseId);
     // Enrollment has to actually withhold something or it is decoration. The
     // course page listed every lesson as clickable and this view rendered whatever
     // it was handed, so a lesson link read the whole course without enrolling.
@@ -2382,6 +2475,7 @@ const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, on
     const p = pathwayById(pathwayId);
     const c = p?.courses.find((x) => x.id === courseId);
     if (!p || !c || !c.activity) return renderCatalog();
+    if (!seatOpen(c)) return renderCourse(pathwayId, courseId);
     const value = state.activities[c.id] || '';
 
     return (
@@ -2432,6 +2526,7 @@ const Academy: React.FC<AcademyProps> = ({ userId, memberName, onNavigateTab, on
     const p = pathwayById(pathwayId);
     const c = p?.courses.find((x) => x.id === courseId);
     if (!p || !c || !c.artifact) return renderCatalog();
+    if (!seatOpen(c)) return renderCourse(pathwayId, courseId);
     const a = c.artifact;
     const done = isArtifactComplete(c, state);
 
