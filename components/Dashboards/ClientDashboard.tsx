@@ -897,8 +897,6 @@ const ClientDashboard: React.FC<ClientDashboardProps> = ({ user, initialTab = 'd
          <p className="text-zinc-500 text-lg">Find health screenings, wellness fairs, and community meetups.</p>
       </div>
 
-      <EventsVideoCard />
-
       <div className="flex flex-col md:flex-row items-center gap-6">
          <form onSubmit={handleMapSearch} className="flex-1 w-full relative group">
             <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-[#233DFF] transition-colors" size={20} />
@@ -946,6 +944,7 @@ const ClientDashboard: React.FC<ClientDashboardProps> = ({ user, initialTab = 'd
                 </div>
               ) : (
                 <div className="space-y-3 max-w-3xl mx-auto">
+                  <EventsVideoCard />
                   {liveEvents.map((ev: HmcEvent) => (
                     <a
                       key={ev.id}
