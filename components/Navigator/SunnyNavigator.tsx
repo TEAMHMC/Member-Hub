@@ -1,4 +1,5 @@
 import { HAIRLINE, SHAPE_SUNNY, SHAPE_PERSON, BUBBLE_TEXT } from './sunnyChatStyle';
+import { linkify } from './linkify';
 import React, { useState, useRef, useEffect } from 'react';
 import { MessageCircle, X, Send, Loader2, Sparkles, Phone, Heart, Brain, Calendar } from 'lucide-react';
 import { sunny, context as ctxApi, toolLink, TOOLS, type SunnyTurn } from '../../services/api';
@@ -161,7 +162,11 @@ const SunnyNavigator: React.FC<Props> = ({ visitorId, pageTitle, pageContext }) 
                     m.role === 'user' ? `${SHAPE_PERSON} bg-[#233DFF] text-white` : `${SHAPE_SUNNY} bg-zinc-100 text-zinc-800`
                   }`}
                 >
-                  {m.content}
+                  {m.role === 'user' ? m.content : linkify(m.content).map((part, k) => (
+                    part.href
+                      ? <a key={k} href={part.href} target={part.href.startsWith('mailto:') ? undefined : '_blank'} rel="noopener noreferrer" className="font-semibold text-[#233DFF] underline break-words">{part.text}</a>
+                      : <React.Fragment key={k}>{part.text}</React.Fragment>
+                  ))}
                 </div>
               </div>
             ))}
